@@ -1,0 +1,26 @@
+# A Valheim server with valheim-modsync next to it. ./modsync holds modsync-server.py,
+# pack/ (laid out like the game folder) and client/ (the client programs players download).
+services:
+  valheim:
+    image: ghcr.io/community-valheim-tools/valheim-server
+    volumes:
+      - ./config:/config
+      - ./data:/opt/valheim
+    ports:
+      - "2456-2458:2456-2458/udp"
+    env_file: valheim.env
+    restart: unless-stopped
+    stop_grace_period: 2m
+
+  mods:
+    image: python:3.13-alpine
+    command: ["python", "-u", "/srv/modsync-server.py", "--pack", "/srv/pack", "--client", "/srv/client", "--port", "8080"]
+    volumes:
+      - ./modsync:/srv:ro
+    ports:
+      - "9002:8080/tcp"
+    environment:
+      - PYTHONDONTWRITEBYTECODE=1
+    user: "65534:65534"
+    read_only: true
+    restart: unless-stopped

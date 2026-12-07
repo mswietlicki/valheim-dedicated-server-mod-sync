@@ -9,7 +9,7 @@
             "type": "coreclr",
             "request": "launch",
             "preLaunchTask": "build",
-            "program": "${workspaceFolder}/bin/Debug/net8.0/valheim-dedicated-server-mod-sync.dll",
+            "program": "${workspaceFolder}/src/ValheimModSync/bin/Debug/net10.0/valheim-modsync.dll",
             "args": [],
             "cwd": "${workspaceFolder}",
             "console": "internalConsole",
