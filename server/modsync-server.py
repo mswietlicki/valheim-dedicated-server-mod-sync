@@ -11,6 +11,10 @@ GET /files/<path>    one file of the pack
 GET /client/<name>   the client programs, if --client points at a folder of them
 GET /health          "ok"
 
+The page can be your own (another language, your server's rules): --page FILE, or a page.html next
+to this script. It's HTML in which $name, $files, $size, $plugins, $clients and $host are filled in
+($plugins and $clients as <li> items). It's read on every request, so edits show without a restart.
+
 Read-only and standard library only, so it runs in a stock python:3-alpine container.
 """
 import argparse
@@ -20,6 +24,7 @@ import html
 import json
 import os
 import posixpath
+import string
 import sys
 import threading
 import time
@@ -133,6 +138,7 @@ class Handler(BaseHTTPRequestHandler):
     server_version = "valheim-modsync"
     pack: Pack = None
     client_dir = None
+    page_file = None
 
     def log_message(self, fmt, *args):
         log(f"{self.address_string()} {fmt % args}")
@@ -201,6 +207,15 @@ class Handler(BaseHTTPRequestHandler):
         if self.client_dir and os.path.isdir(self.client_dir):
             names = sorted(n for n in os.listdir(self.client_dir) if os.path.isfile(os.path.join(self.client_dir, n)))
             clients = "".join(f'<li><a href="/client/{urllib.parse.quote(n)}">{esc(n)}</a></li>' for n in names)
+        if self.page_file:
+            try:
+                with open(self.page_file, encoding="utf-8") as f:
+                    page = f.read()
+                return string.Template(page).safe_substitute(
+                    name=esc(m["name"]), files=len(m["files"]), size=f"{size:.1f}",
+                    plugins=plugins, clients=clients, host=esc(host))
+            except OSError as e:  # fall back to the built-in page
+                log(f"warning: page {self.page_file}: {e}")
         return f"""<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><title>{esc(m['name'])}</title>
 <style>body{{font:16px/1.5 system-ui,sans-serif;max-width:46rem;margin:2rem auto;padding:0 1rem}}
@@ -214,6 +229,16 @@ Run it again whenever the pack changes, or put it in Valheim's Steam launch opti
 <code>"C:\\path\\to\\valheim-modsync.exe" launch --server {esc(host)} %command%</code></li>
 <li>Linux (Valheim on Proton): Steam launch options
 <code>/path/to/valheim-modsync launch --server {esc(host)} %command%</code></li></ol>
+<h2>Achievements</h2>
+<p>Some mods (VHVR, Jotunn and others) mark the game as modded, and Valheim 1.0 doesn't count
+achievements while it's modded. Valheim's own console command turns that check off. It isn't a
+cheat command and doesn't mark the character as cheated. Each player does this once per character:</p>
+<ol><li>Add <code>-console</code> to the end of the launch options:
+<code>... launch --server {esc(host)} %command% -console</code></li>
+<li>Play with the character and press <b>F5</b>.</li>
+<li>Type <code>yesiuseddevcommandsbutiwantmyachievementsanyway 1</code> and press Enter.</li>
+<li>You can take <code>-console</code> out again: the setting is saved in the character.
+<code>... 0</code> turns it off.</li></ol>
 <p>Machine-readable: <a href="/manifest.json">manifest.json</a></p>
 </body></html>
 """
@@ -223,6 +248,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--pack", required=True, help="the pack folder (laid out like the game folder)")
     ap.add_argument("--client", help="a folder of client programs to offer for download")
+    ap.add_argument("--page", help="your own page for / (default: page.html next to this script, if it's there)")
     ap.add_argument("--host", default="0.0.0.0")
     ap.add_argument("--port", type=int, default=8080)
     args = ap.parse_args()
@@ -230,6 +256,10 @@ def main():
         sys.exit(f"no pack folder at {args.pack}")
     Handler.pack = Pack(args.pack)
     Handler.client_dir = os.path.realpath(args.client) if args.client else None
+    page = args.page or os.path.join(os.path.dirname(os.path.realpath(__file__)), "page.html")
+    if args.page or os.path.isfile(page):
+        Handler.page_file = page
+        log(f"page: {page}")
     m = Handler.pack.manifest()  # hash everything once and fail early on a broken rules file
     log(f"pack '{m['name']}': {len(m['files'])} files, plugins: {', '.join(plugin_names(m)) or 'none'}")
     httpd = ThreadingHTTPServer((args.host, args.port), Handler)

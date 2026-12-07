@@ -116,6 +116,11 @@ in a stock `python:3-alpine` container next to the game server. It serves:
 - `/manifest.json` and `/files/...`: the pack.
 - `/health`.
 
+The page can be your own, e.g. in your players' language or with your server's rules. Use
+`--page FILE`, or put a `page.html` next to `modsync-server.py`. It's HTML in which `$name`, `$files`,
+`$size`, `$plugins`, `$clients` and `$host` are filled in (`$plugins` and `$clients` as `<li>` items).
+It's read on every request, so an edit shows without a restart.
+
 Compose service (see [`server/compose.example.yml`](server/compose.example.yml)):
 
 ```yaml
@@ -147,6 +152,15 @@ it starts VR:
 - `true` never uses VR.
 - On Proton, pass `-flatScreenMode=false` after `%command%`, because VHVR can't see the
   host's SteamVR from inside Proton.
+
+### Achievements
+
+VHVR, Jotunn and some other mods mark the game as modded (`Game.isModded`), and Valheim 1.0
+doesn't count achievements while it's modded. Valheim's own console command
+`yesiuseddevcommandsbutiwantmyachievementsanyway 1` turns that check off. It isn't a cheat command
+(`isCheat: false`), so it doesn't mark the character as cheated. The setting is saved in the
+character (`bypasscheatchecks`), so each player runs it once per character:
+add `-console` after `%command%`, press F5 in game, type the command. The player page shows these steps.
 
 ## Building
 
